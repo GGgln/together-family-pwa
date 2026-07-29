@@ -1,0 +1,20 @@
+﻿"use client";
+import {FormEvent,useEffect,useMemo,useRef,useState} from "react";
+type Task={id:string;title:string;done:boolean;priority:"高"|"中"|"低";owner:string};
+const seed:Task[]=[{id:"1",title:"整理首页信息架构",done:false,priority:"高",owner:"我"},{id:"2",title:"确认移动端交互稿",done:false,priority:"中",owner:"林晓"},{id:"3",title:"准备用户访谈提纲",done:false,priority:"低",owner:"周扬"},{id:"4",title:"创建项目看板",done:true,priority:"中",owner:"我"}];
+const owners=["我","林晓","周扬"];
+export default function Home(){
+ const [tasks,setTasks]=useState<Task[]>(seed),[text,setText]=useState(""),[filter,setFilter]=useState("全部"),[query,setQuery]=useState(""),[room,setRoom]=useState(""),[copied,setCopied]=useState(false); const bc=useRef<BroadcastChannel|null>(null),ready=useRef(false);
+ useEffect(()=>{const p=new URLSearchParams(location.search);let r=p.get("room")||localStorage.getItem("together:last-room");if(!r){r=Math.random().toString(36).slice(2,8)}p.set("room",r);history.replaceState({},"",`?${p}`);localStorage.setItem("together:last-room",r);setRoom(r);const s=localStorage.getItem(`together:${r}`);if(s)try{setTasks(JSON.parse(s))}catch{};bc.current=new BroadcastChannel(`together:${r}`);bc.current.onmessage=e=>e.data?.tasks&&setTasks(e.data.tasks);ready.current=true;return()=>bc.current?.close()},[]);
+ useEffect(()=>{if(!ready.current||!room)return;localStorage.setItem(`together:${room}`,JSON.stringify(tasks));bc.current?.postMessage({tasks})},[tasks,room]);
+ const done=tasks.filter(t=>t.done).length,shown=useMemo(()=>tasks.filter(t=>(filter==="全部"||filter==="已完成"===t.done)&&t.title.includes(query)),[tasks,filter,query]);
+ function add(e:FormEvent){e.preventDefault();if(!text.trim())return;setTasks([{id:crypto.randomUUID(),title:text.trim(),done:false,priority:"中",owner:"我"},...tasks]);setText("")}
+ function patch(id:string,p:Partial<Task>){setTasks(tasks.map(t=>t.id===id?{...t,...p}:t))}
+ async function share(){await navigator.clipboard.writeText(location.href);setCopied(true);setTimeout(()=>setCopied(false),1800)}
+ return <main><header><a className="brand"><i>///</i>Together</a><div className="headRight"><div className="faces"><b>顾</b><b>林</b><b>周</b><span>3 人在线</span></div><button className="share" onClick={share}>↗ {copied?"链接已复制":"邀请成员"}</button><button className="more">•••</button></div></header>
+ <section className="hero"><div><p className="online"><i/>实时同步 · 房间 {room}</p><h1>让我们一起完成。</h1><p>每一个小任务，都让团队离目标更近一点。</p></div><div className="progress"><div className="ring" style={{"--p":`${tasks.length?done/tasks.length*360:0}deg`} as React.CSSProperties}><b>{tasks.length?Math.round(done/tasks.length*100):0}%</b></div><span><strong>今日进度</strong><small>{done} / {tasks.length} 项已完成</small></span></div></section>
+ <section className="board"><form onSubmit={add}><em>＋</em><input value={text} onChange={e=>setText(e.target.value)} placeholder="添加一个新任务…"/><select><option>我</option><option>林晓</option><option>周扬</option></select><button>添加任务</button></form>
+ <nav><div>{["全部","进行中","已完成"].map(f=><button className={filter===f?"active":""} onClick={()=>setFilter(f)} key={f}>{f} <small>{f==="全部"?tasks.length:f==="进行中"?tasks.length-done:done}</small></button>)}</div><label>⌕ <input value={query} onChange={e=>setQuery(e.target.value)} placeholder="搜索任务"/></label></nav>
+ <div className="list">{shown.map(t=><article className={t.done?"done":""} key={t.id}><button className="check" onClick={()=>patch(t.id,{done:!t.done})}>{t.done?"✓":""}</button><div><input className="title" value={t.title} onChange={e=>patch(t.id,{title:e.target.value})}/><p><mark className={`p${t.priority}`}>{t.priority}优先级</mark><span>◷ 今天</span></p></div><select value={t.owner} onChange={e=>patch(t.id,{owner:e.target.value})}>{owners.map(o=><option key={o}>{o}</option>)}</select><button className="del" onClick={()=>setTasks(tasks.filter(x=>x.id!==t.id))}>×</button></article>)}{!shown.length&&<aside>✓<strong>这里已经清空了</strong><p>添加任务，或切换其他筛选条件。</p></aside>}</div></section>
+ <footer><span><i/>更改已同步</span><p>无需账号 · 数据保存在你的浏览器中</p></footer>{copied&&<div className="toast">邀请链接已复制，可以发给伙伴了</div>}</main>}
+
